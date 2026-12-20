@@ -1,11 +1,13 @@
 import { createApp } from './app';
 import { connectDatabase, disconnectDatabase } from './config/db';
 import { env } from './config/env';
+import { ensureInitialOwnerSeeded } from './services/seedService';
 
 async function startServer() {
   try {
     await connectDatabase();
     console.log('Connected to MongoDB');
+    await ensureInitialOwnerSeeded(false);
 
     const app = createApp();
     const server = app.listen(env.port, () => {

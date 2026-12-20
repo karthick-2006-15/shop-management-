@@ -100,6 +100,13 @@ describe('Thangadurai Bakery – Shop Manager API & Financial Rules', () => {
     expect(badLogin.status).toBe(401);
     expect(badLogin.body.error.code).toBe('INVALID_CREDENTIALS');
 
+    const malformedJson = await request(app)
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{bad-json');
+    expect(malformedJson.status).toBe(400);
+    expect(malformedJson.body.error.code).toBe('INVALID_JSON');
+
     const meRes = await request(app)
       .get('/api/auth/me')
       .set('Authorization', `Bearer ${ownerToken}`);

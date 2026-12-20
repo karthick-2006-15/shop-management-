@@ -82,6 +82,24 @@ export function errorHandler(
     return;
   }
 
+  // Express body-parser malformed JSON error
+  if (
+    err instanceof SyntaxError &&
+    typeof err === 'object' &&
+    err !== null &&
+    'type' in err &&
+    (err as { type?: string }).type === 'entity.parse.failed'
+  ) {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'INVALID_JSON',
+        message: 'Invalid JSON request body.',
+      },
+    });
+    return;
+  }
+
   // Mongoose cast error (invalid ObjectId)
   if (err instanceof Error && err.name === 'CastError') {
     res.status(400).json({

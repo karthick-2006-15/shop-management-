@@ -1,26 +1,13 @@
-import bcrypt from 'bcryptjs';
 import { connectDatabase, disconnectDatabase } from '../config/db';
-import { env } from '../config/env';
-import { User } from '../models/User';
+import { ensureInitialOwnerSeeded } from '../services/seedService';
 
 async function seedOwner() {
   await connectDatabase();
   try {
-    const existingOwner = await User.findOne({ username: env.seedOwnerUsername.toLowerCase() });
-    if (existingOwner) {
-      console.log(`Owner account "${existingOwner.username}" already exists.`);
-      return;
+    const created = await ensureInitialOwnerSeeded(true);
+    if (!created) {
+      console.log('Users collection already has accounts (or seed env vars missing); skipped seeding.');
     }
-
-    const passwordHash = await bcrypt.hash(env.seedOwnerPassword, 10);
-    const owner = await User.create({
-      name: env.seedOwnerName,
-      username: env.seedOwnerUsername.toLowerCase(),
-      passwordHash,
-      role: 'owner',
-      isActive: true,
-    });
-    console.log(`Created owner account "${owner.username}" (${owner.name}).`);
   } finally {
     await disconnectDatabase();
   }
