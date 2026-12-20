@@ -413,3 +413,200 @@ export async function getMonthlyBillsSummary(billingMonth: string): Promise<{
     pendingBillsCount,
   };
 }
+
+export interface DailyReconciliationSnapshot {
+  closingDate: string;
+  customerCount: number;
+  totalSalesPaise: number;
+  totalSales: number;
+  cashSalesPaise: number;
+  cashSales: number;
+  upiSalesPaise: number;
+  upiSales: number;
+  creditSalesPaise: number;
+  creditSales: number;
+  previousCreditCollectedPaise: number;
+  previousCreditCollected: number;
+  creditCollectedCashPaise: number;
+  creditCollectedCash: number;
+  creditCollectedUpiPaise: number;
+  creditCollectedUpi: number;
+  totalCashReceivedPaise: number;
+  totalCashReceived: number;
+  totalUpiReceivedPaise: number;
+  totalUpiReceived: number;
+  bankReceivedPaise: number;
+  bankReceived: number;
+  totalExpensesPaise: number;
+  totalExpenses: number;
+  directCashExpensesPaise: number;
+  directCashExpenses: number;
+  cashBillPaymentsPaise: number;
+  cashBillPayments: number;
+  cashExpensesPaise: number;
+  cashExpenses: number;
+  directUpiExpensesPaise: number;
+  directUpiExpenses: number;
+  upiBillPaymentsPaise: number;
+  upiBillPayments: number;
+  upiExpensesPaise: number;
+  upiExpenses: number;
+  directBankExpensesPaise: number;
+  directBankExpenses: number;
+  bankBillPaymentsPaise: number;
+  bankBillPayments: number;
+  bankTransferExpensesPaise: number;
+  bankTransferExpenses: number;
+  openingCashPaise: number;
+  openingCash: number;
+  expectedClosingCashPaise: number;
+  expectedClosingCash: number;
+  actualClosingCashPaise: number;
+  actualClosingCash: number;
+  cashDifferencePaise: number;
+  cashDifference: number;
+  reconciliationStatus: 'Balanced' | 'Excess' | 'Shortage';
+  netUpiMovementPaise: number;
+  netUpiMovement: number;
+  netBankMovementPaise: number;
+  netBankMovement: number;
+}
+
+export async function computeDailyReconciliation(
+  date: string,
+  openingCashPaise = 0,
+  actualClosingCashPaise = 0
+): Promise<DailyReconciliationSnapshot> {
+  const [summary, expenseSplitAgg] = await Promise.all([
+    computePeriodSummary(date, date),
+    Expense.aggregate<{
+      _id: { paymentMethod: string; isBill: boolean };
+      totalPaise: number;
+    }>([
+      {
+        $match: {
+          isDeleted: false,
+          expenseDate: date,
+        },
+      },
+      {
+        $group: {
+          _id: {
+            paymentMethod: '$paymentMethod',
+            isBill: {
+              $and: [
+                { $ne: ['$sourceBillId', null] },
+                { $ifNull: ['$sourceBillId', false] },
+              ],
+            },
+          },
+          totalPaise: { $sum: '$amountPaise' },
+        },
+      },
+    ]),
+  ]);
+
+  let directCashExpensesPaise = 0;
+  let cashBillPaymentsPaise = 0;
+  let directUpiExpensesPaise = 0;
+  let upiBillPaymentsPaise = 0;
+  let directBankExpensesPaise = 0;
+  let bankBillPaymentsPaise = 0;
+
+  for (const row of expenseSplitAgg) {
+    const method = row._id.paymentMethod;
+    const isBill = row._id.isBill;
+    if (method === 'Cash') {
+      if (isBill) cashBillPaymentsPaise += row.totalPaise;
+      else directCashExpensesPaise += row.totalPaise;
+    } else if (method === 'UPI') {
+      if (isBill) upiBillPaymentsPaise += row.totalPaise;
+      else directUpiExpensesPaise += row.totalPaise;
+    } else if (method === 'Bank Transfer') {
+      if (isBill) bankBillPaymentsPaise += row.totalPaise;
+      else directBankExpensesPaise += row.totalPaise;
+    }
+  }
+
+  const cashExpensesPaise = directCashExpensesPaise + cashBillPaymentsPaise;
+  const upiExpensesPaise = directUpiExpensesPaise + upiBillPaymentsPaise;
+  const bankTransferExpensesPaise = directBankExpensesPaise + bankBillPaymentsPaise;
+  const bankReceivedPaise = 0;
+
+  // Expected Closing Cash = Opening Cash + Cash Sales + Cash Credit Repayments - Cash Expenses - Cash Bill Payments
+  const expectedClosingCashPaise =
+    openingCashPaise +
+    summary.cashSalesPaise +
+    summary.creditCollectedCashPaise -
+    directCashExpensesPaise -
+    cashBillPaymentsPaise;
+
+  const cashDifferencePaise = actualClosingCashPaise - expectedClosingCashPaise;
+  const reconciliationStatus: 'Balanced' | 'Excess' | 'Shortage' =
+    cashDifferencePaise === 0
+      ? 'Balanced'
+      : cashDifferencePaise > 0
+        ? 'Excess'
+        : 'Shortage';
+
+  const netUpiMovementPaise = summary.upiCollectionPaise - upiExpensesPaise;
+  const netBankMovementPaise = bankReceivedPaise - bankTransferExpensesPaise;
+
+  return {
+    closingDate: date,
+    customerCount: summary.customerCount,
+    totalSalesPaise: summary.totalSalesPaise,
+    totalSales: paiseToRupees(summary.totalSalesPaise),
+    cashSalesPaise: summary.cashSalesPaise,
+    cashSales: paiseToRupees(summary.cashSalesPaise),
+    upiSalesPaise: summary.upiSalesPaise,
+    upiSales: paiseToRupees(summary.upiSalesPaise),
+    creditSalesPaise: summary.creditSalesPaise,
+    creditSales: paiseToRupees(summary.creditSalesPaise),
+    previousCreditCollectedPaise: summary.creditCollectedPaise,
+    previousCreditCollected: paiseToRupees(summary.creditCollectedPaise),
+    creditCollectedCashPaise: summary.creditCollectedCashPaise,
+    creditCollectedCash: paiseToRupees(summary.creditCollectedCashPaise),
+    creditCollectedUpiPaise: summary.creditCollectedUpiPaise,
+    creditCollectedUpi: paiseToRupees(summary.creditCollectedUpiPaise),
+    totalCashReceivedPaise: summary.cashCollectionPaise,
+    totalCashReceived: paiseToRupees(summary.cashCollectionPaise),
+    totalUpiReceivedPaise: summary.upiCollectionPaise,
+    totalUpiReceived: paiseToRupees(summary.upiCollectionPaise),
+    bankReceivedPaise,
+    bankReceived: 0,
+    totalExpensesPaise: summary.totalExpensesPaise,
+    totalExpenses: paiseToRupees(summary.totalExpensesPaise),
+    directCashExpensesPaise,
+    directCashExpenses: paiseToRupees(directCashExpensesPaise),
+    cashBillPaymentsPaise,
+    cashBillPayments: paiseToRupees(cashBillPaymentsPaise),
+    cashExpensesPaise,
+    cashExpenses: paiseToRupees(cashExpensesPaise),
+    directUpiExpensesPaise,
+    directUpiExpenses: paiseToRupees(directUpiExpensesPaise),
+    upiBillPaymentsPaise,
+    upiBillPayments: paiseToRupees(upiBillPaymentsPaise),
+    upiExpensesPaise,
+    upiExpenses: paiseToRupees(upiExpensesPaise),
+    directBankExpensesPaise,
+    directBankExpenses: paiseToRupees(directBankExpensesPaise),
+    bankBillPaymentsPaise,
+    bankBillPayments: paiseToRupees(bankBillPaymentsPaise),
+    bankTransferExpensesPaise,
+    bankTransferExpenses: paiseToRupees(bankTransferExpensesPaise),
+    openingCashPaise,
+    openingCash: paiseToRupees(openingCashPaise),
+    expectedClosingCashPaise,
+    expectedClosingCash: paiseToRupees(expectedClosingCashPaise),
+    actualClosingCashPaise,
+    actualClosingCash: paiseToRupees(actualClosingCashPaise),
+    cashDifferencePaise,
+    cashDifference: paiseToRupees(cashDifferencePaise),
+    reconciliationStatus,
+    netUpiMovementPaise,
+    netUpiMovement: paiseToRupees(netUpiMovementPaise),
+    netBankMovementPaise,
+    netBankMovement: paiseToRupees(netBankMovementPaise),
+  };
+}

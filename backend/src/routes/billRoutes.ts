@@ -11,6 +11,7 @@ import { validateBody } from '../middleware/validate';
 import { Expense } from '../models/Expense';
 import { IMonthlyBill, MonthlyBill } from '../models/MonthlyBill';
 import { recordAuditLog } from '../services/auditService';
+import { withDatabaseTransaction } from '../utils/dbTransaction';
 import { AppError, asyncHandler } from '../utils/errors';
 import { paiseToRupees, rupeesToPaise } from '../utils/money';
 import { serializeMonthlyBill } from '../utils/serialize';
@@ -105,49 +106,63 @@ router.post(
       : null;
     const paymentMethod = isPaid ? body.paymentMethod! : null;
 
-    const bill = await MonthlyBill.create({
-      billName: body.billName,
-      category: body.category,
-      amountPaise,
-      billingMonth,
-      dueDate: body.dueDate,
-      paymentStatus: isPaid ? 'Paid' : 'Pending',
-      paymentDate,
-      paymentMethod,
-      description: body.description,
-      createdBy: new Types.ObjectId(req.user!.id),
-      paidBy: isPaid ? new Types.ObjectId(req.user!.id) : null,
-      paidAt: isPaid ? new Date() : null,
-    });
-
-    if (isPaid && paymentDate && paymentMethod) {
-      const timeNow = getCurrentISTTimeString();
-      const expense = await Expense.create({
-        category: BILL_TO_EXPENSE_CATEGORY[bill.category],
-        amountPaise: bill.amountPaise,
-        description: bill.description
-          ? `${bill.billName} (${bill.billingMonth}) - ${bill.description}`
-          : `${bill.billName} (${bill.billingMonth})`,
+    const bill = await withDatabaseTransaction(async (session) => {
+      const billPayload = {
+        billName: body.billName,
+        category: body.category,
+        amountPaise,
+        billingMonth,
+        dueDate: body.dueDate,
+        paymentStatus: (isPaid ? 'Paid' : 'Pending') as 'Paid' | 'Pending',
+        paymentDate,
         paymentMethod,
-        expenseDate: paymentDate,
-        expenseTime: timeNow,
-        expenseAt: istDateTimeToUtcDate(paymentDate, timeNow),
-        enteredBy: req.user!.name,
+        description: body.description,
         createdBy: new Types.ObjectId(req.user!.id),
-        createdByRole: req.user!.role,
-        sourceBillId: bill._id,
-      });
-      bill.expenseId = expense._id as Types.ObjectId;
-      await bill.save();
-    }
+        paidBy: isPaid ? new Types.ObjectId(req.user!.id) : null,
+        paidAt: isPaid ? new Date() : null,
+      };
 
-    await recordAuditLog({
-      action: isPaid ? 'PAY_BILL' : 'CREATE',
-      entityType: 'MonthlyBill',
-      entityId: String(bill._id),
-      actor: req.user!,
-      after: serializeMonthlyBill(bill),
-      details: `Created monthly bill ${bill.billName} (${bill.paymentStatus})`,
+      const [createdBill] = session
+        ? await MonthlyBill.create([billPayload], { session })
+        : [await MonthlyBill.create(billPayload)];
+
+      if (isPaid && paymentDate && paymentMethod) {
+        const timeNow = getCurrentISTTimeString();
+        const expensePayload = {
+          category: BILL_TO_EXPENSE_CATEGORY[createdBill.category],
+          amountPaise: createdBill.amountPaise,
+          description: createdBill.description
+            ? `${createdBill.billName} (${createdBill.billingMonth}) - ${createdBill.description}`
+            : `${createdBill.billName} (${createdBill.billingMonth})`,
+          paymentMethod,
+          expenseDate: paymentDate,
+          expenseTime: timeNow,
+          expenseAt: istDateTimeToUtcDate(paymentDate, timeNow),
+          enteredBy: req.user!.name,
+          createdBy: new Types.ObjectId(req.user!.id),
+          createdByRole: req.user!.role,
+          sourceBillId: createdBill._id,
+        };
+
+        const [expense] = session
+          ? await Expense.create([expensePayload], { session })
+          : [await Expense.create(expensePayload)];
+
+        createdBill.expenseId = expense._id as Types.ObjectId;
+        await createdBill.save({ session: session ?? undefined });
+      }
+
+      await recordAuditLog({
+        action: isPaid ? 'PAY_BILL' : 'CREATE',
+        entityType: 'MonthlyBill',
+        entityId: String(createdBill._id),
+        actor: req.user!,
+        after: serializeMonthlyBill(createdBill),
+        details: `Created monthly bill ${createdBill.billName} (${createdBill.paymentStatus})`,
+        session,
+      });
+
+      return createdBill;
     });
 
     res.status(201).json({
@@ -275,72 +290,88 @@ router.post(
     const body = req.body as z.infer<typeof payBillSchema>;
     const paymentDate = body.paymentDate || getCurrentISTDateString();
 
-    // Atomic state transition prevents duplicate payment/expense recording under concurrency
-    const updatedBill = await MonthlyBill.findOneAndUpdate(
-      { _id: req.params.id, paymentStatus: 'Pending' },
-      {
-        $set: {
-          paymentStatus: 'Paid',
-          paymentDate,
-          paymentMethod: body.paymentMethod,
-          paidBy: new Types.ObjectId(req.user!.id),
-          paidAt: new Date(),
+    const { updatedBill, expense } = await withDatabaseTransaction(async (session) => {
+      // Atomic state transition prevents duplicate payment/expense recording under concurrency
+      const billDoc = await MonthlyBill.findOneAndUpdate(
+        { _id: req.params.id, paymentStatus: 'Pending' },
+        {
+          $set: {
+            paymentStatus: 'Paid',
+            paymentDate,
+            paymentMethod: body.paymentMethod,
+            paidBy: new Types.ObjectId(req.user!.id),
+            paidAt: new Date(),
+          },
         },
-      },
-      { new: true }
-    );
-
-    if (!updatedBill) {
-      const existing = await MonthlyBill.findById(req.params.id);
-      if (!existing) {
-        throw new AppError('Monthly bill not found.', 404, 'NOT_FOUND');
-      }
-      throw new AppError(
-        'This monthly bill is already marked as paid. Duplicate expense prevented.',
-        409,
-        'BILL_ALREADY_PAID'
+        { new: true, session: session ?? undefined }
       );
-    }
 
-    const existingExpense = await Expense.findOne({
-      sourceBillId: updatedBill._id,
-      isDeleted: false,
-    });
+      if (!billDoc) {
+        const existing = await MonthlyBill.findById(req.params.id, null, {
+          session: session ?? undefined,
+        });
+        if (!existing) {
+          throw new AppError('Monthly bill not found.', 404, 'NOT_FOUND');
+        }
+        throw new AppError(
+          'This monthly bill is already marked as paid. Duplicate expense prevented.',
+          409,
+          'BILL_ALREADY_PAID'
+        );
+      }
 
-    let expense = existingExpense;
-    if (!expense) {
-      const paymentTime = getCurrentISTTimeString();
-      const extraDesc = body.description || updatedBill.description;
-      expense = await Expense.create({
-        category: BILL_TO_EXPENSE_CATEGORY[updatedBill.category],
-        amountPaise: updatedBill.amountPaise,
-        description: extraDesc
-          ? `${updatedBill.billName} (${updatedBill.billingMonth}) - ${extraDesc}`
-          : `${updatedBill.billName} (${updatedBill.billingMonth})`,
-        paymentMethod: body.paymentMethod,
-        expenseDate: paymentDate,
-        expenseTime: paymentTime,
-        expenseAt: istDateTimeToUtcDate(paymentDate, paymentTime),
-        enteredBy: req.user!.name,
-        createdBy: new Types.ObjectId(req.user!.id),
-        createdByRole: req.user!.role,
-        sourceBillId: updatedBill._id,
+      const existingExpense = await Expense.findOne(
+        {
+          sourceBillId: billDoc._id,
+          isDeleted: false,
+        },
+        null,
+        { session: session ?? undefined }
+      );
+
+      let expenseDoc = existingExpense;
+      if (!expenseDoc) {
+        const paymentTime = getCurrentISTTimeString();
+        const extraDesc = body.description || billDoc.description;
+        const expensePayload = {
+          category: BILL_TO_EXPENSE_CATEGORY[billDoc.category],
+          amountPaise: billDoc.amountPaise,
+          description: extraDesc
+            ? `${billDoc.billName} (${billDoc.billingMonth}) - ${extraDesc}`
+            : `${billDoc.billName} (${billDoc.billingMonth})`,
+          paymentMethod: body.paymentMethod,
+          expenseDate: paymentDate,
+          expenseTime: paymentTime,
+          expenseAt: istDateTimeToUtcDate(paymentDate, paymentTime),
+          enteredBy: req.user!.name,
+          createdBy: new Types.ObjectId(req.user!.id),
+          createdByRole: req.user!.role,
+          sourceBillId: billDoc._id,
+        };
+
+        const [createdExp] = session
+          ? await Expense.create([expensePayload], { session })
+          : [await Expense.create(expensePayload)];
+        expenseDoc = createdExp;
+      }
+
+      billDoc.expenseId = expenseDoc._id as Types.ObjectId;
+      await billDoc.save({ session: session ?? undefined });
+
+      await recordAuditLog({
+        action: 'PAY_BILL',
+        entityType: 'MonthlyBill',
+        entityId: String(billDoc._id),
+        actor: req.user!,
+        after: {
+          bill: serializeMonthlyBill(billDoc),
+          expenseId: String(expenseDoc._id),
+        },
+        details: `Marked monthly bill ${billDoc.billName} as paid (₹${paiseToRupees(billDoc.amountPaise)}) via ${body.paymentMethod}`,
+        session,
       });
-    }
 
-    updatedBill.expenseId = expense._id as Types.ObjectId;
-    await updatedBill.save();
-
-    await recordAuditLog({
-      action: 'PAY_BILL',
-      entityType: 'MonthlyBill',
-      entityId: String(updatedBill._id),
-      actor: req.user!,
-      after: {
-        bill: serializeMonthlyBill(updatedBill),
-        expenseId: String(expense._id),
-      },
-      details: `Marked monthly bill ${updatedBill.billName} as paid (₹${paiseToRupees(updatedBill.amountPaise)}) via ${body.paymentMethod}`,
+      return { updatedBill: billDoc, expense: expenseDoc };
     });
 
     res.json({

@@ -50,6 +50,14 @@ Welcome to **Thangadurai Shop Manager**, the daily financial tracking app for **
 3. Inspect the breakdown cards, charts, and expense category totals.
 4. Tap **Excel** or **PDF** to download a copy for your records or accountant.
 
+### Daily Closing Report & Cash Reconciliation
+1. Tap **Daily Closing** on the **Dashboard** (or inside **Reports**).
+2. Review the day's live **Cash**, **UPI**, **Credit**, and **Bank Transfer** figures (each channel is kept separate).
+3. Enter the **Opening Cash Balance** (automatically pre-filled from the previous closing's Actual Closing Cash, editable if needed) and **Actual Cash Counted** in the drawer.
+4. Check **Expected Closing Cash** and **Cash Difference** (shows **Balanced**, **Excess**, or **Shortage**).
+5. Add optional **Closing Notes** and tap **Finalize Daily Closing**. Once finalized, duplicate closings for the same date are blocked.
+6. Switch to the **Previous Closings** tab anytime to inspect historical closing reports.
+
 ### Editing, Deleting, Staff Accounts & Audit Logs
 - **Edit / Delete Transactions**: Only the Owner can edit or delete Income and Expense records. Every edit or deletion is recorded in the **Audit Log**.
 - **Staff Accounts**: Go to **Profile & Settings → Add Staff** to create staff logins, or tap **Disable** to immediately revoke a staff member's access without losing historical records.

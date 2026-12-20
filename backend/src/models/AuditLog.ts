@@ -7,6 +7,7 @@ export type AuditAction =
   | 'DELETE'
   | 'PAY_BILL'
   | 'CREDIT_PAYMENT'
+  | 'DAILY_CLOSING'
   | 'USER_CREATE'
   | 'USER_UPDATE'
   | 'USER_DISABLE'
@@ -17,6 +18,7 @@ export type AuditEntityType =
   | 'Expense'
   | 'CreditPayment'
   | 'MonthlyBill'
+  | 'DailyClosing'
   | 'User'
   | 'Auth';
 
@@ -43,6 +45,7 @@ const auditLogSchema = new Schema<IAuditLog>(
         'DELETE',
         'PAY_BILL',
         'CREDIT_PAYMENT',
+        'DAILY_CLOSING',
         'USER_CREATE',
         'USER_UPDATE',
         'USER_DISABLE',
@@ -52,7 +55,15 @@ const auditLogSchema = new Schema<IAuditLog>(
     },
     entityType: {
       type: String,
-      enum: ['Income', 'Expense', 'CreditPayment', 'MonthlyBill', 'User', 'Auth'],
+      enum: [
+        'Income',
+        'Expense',
+        'CreditPayment',
+        'MonthlyBill',
+        'DailyClosing',
+        'User',
+        'Auth',
+      ],
       required: true,
     },
     entityId: {

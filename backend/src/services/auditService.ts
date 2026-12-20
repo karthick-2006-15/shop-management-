@@ -1,4 +1,4 @@
-import { Types } from 'mongoose';
+import { ClientSession, Types } from 'mongoose';
 import { UserRole } from '../constants/domain';
 import { AuditAction, AuditEntityType, AuditLog } from '../models/AuditLog';
 
@@ -14,10 +14,11 @@ interface RecordAuditInput {
   before?: unknown;
   after?: unknown;
   details?: string;
+  session?: ClientSession | null;
 }
 
 export async function recordAuditLog(input: RecordAuditInput): Promise<void> {
-  await AuditLog.create({
+  const doc = {
     action: input.action,
     entityType: input.entityType,
     entityId: String(input.entityId),
@@ -27,5 +28,11 @@ export async function recordAuditLog(input: RecordAuditInput): Promise<void> {
     before: input.before ?? null,
     after: input.after ?? null,
     details: input.details ?? '',
-  });
+  };
+
+  if (input.session) {
+    await AuditLog.create([doc], { session: input.session });
+  } else {
+    await AuditLog.create(doc);
+  }
 }

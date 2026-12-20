@@ -20,6 +20,13 @@
 8. **Asia/Kolkata Timezone Handling**: Verifies UTC-to-IST date conversion across midnight boundaries (`2026-12-20T19:00:00.000Z` -> `2026-12-21`) and Monday-Sunday week calculation.
 9. **Weekly & Custom Reports, Expense Edits & Tamper Prevention**: Verifies weekly `averageDailySales` and `bestSalesDay`, custom date-range series, direct deletion blocking on bill-linked expenses (`400`), and safe regex escaping on search queries.
 
+### Daily Closing & Cash Reconciliation (`backend/tests/closing.test.ts`)
+
+1. **Full Daily Reconciliation Formula**: Verifies Opening Cash Balance + Cash Sales + Cash Credit Repayments − Direct Cash Expenses − Cash Bill Payments = Expected Closing Cash while keeping UPI, Credit, and Bank Transfer channels separated.
+2. **Shortage & Excess Detection + Carry-Forward**: Verifies `Shortage` (`Actual < Expected`), `Excess` (`Actual > Expected`), and automatic `suggestedOpeningCash` carry-forward from the prior day's actual closing cash.
+3. **Duplicate Prevention, RBAC & Historical Closings**: Verifies `409 Conflict` on duplicate closing for the same date, `403 Forbidden` for Staff on `/api/closing/*`, historical listing/retrieval, and Dashboard `dailyClosingStatus` visibility for Owner only.
+4. **Asia/Kolkata UTC Midnight Boundaries**: Verifies `18:29:59Z` vs `18:30:00Z` IST date transitions.
+
 ### Frontend Formatting Tests (`frontend/tests/format.test.ts`)
 
 1. **INR Indian Number Formatting**: Verifies `₹1,25,000`, `₹250`, `₹1,500.50`, and `₹0`.
@@ -28,6 +35,6 @@
 ## Build & Test Results
 
 - `backend`: `npm run build` (`tsc`) — passed with 0 errors.
-- `backend`: `npm test` (`vitest run`) — 1 test file, 9 tests passed.
+- `backend`: `npm test` (`vitest run`) — 2 test files (`tests/api.test.ts`, `tests/closing.test.ts`), 13 tests passed.
 - `frontend`: `npm run build` (`tsc -b && vite build`) — passed with PWA service worker (`dist/sw.js`) and `dist/manifest.webmanifest` generated.
-- `frontend`: `npm test` (`vitest run`) — 1 test file, 2 tests passed.
+- `frontend`: `npm test` (`vitest run`) — 1 test file (`tests/format.test.ts`), 2 tests passed.

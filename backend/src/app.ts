@@ -2,18 +2,20 @@ import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import mongoose from 'mongoose';
 import morgan from 'morgan';
 import { env } from './config/env';
 import auditRoutes from './routes/auditRoutes';
 import authRoutes from './routes/authRoutes';
 import billRoutes from './routes/billRoutes';
+import closingRoutes from './routes/closingRoutes';
 import creditRoutes from './routes/creditRoutes';
 import dashboardRoutes from './routes/dashboardRoutes';
 import expenseRoutes from './routes/expenseRoutes';
 import incomeRoutes from './routes/incomeRoutes';
 import reportRoutes from './routes/reportRoutes';
 import userRoutes from './routes/userRoutes';
-import { errorHandler, notFoundHandler } from './utils/errors';
+import { AppError, errorHandler, notFoundHandler } from './utils/errors';
 
 export function createApp() {
   const app = express();
@@ -22,19 +24,17 @@ export function createApp() {
 
   app.use(helmet());
 
-  const allowedOrigins = env.corsOrigin
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
+  const allowedOrigins = env.corsOrigins;
 
   app.use(
     cors({
       origin: (origin, callback) => {
         if (!origin) return callback(null, true);
-        if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+        const normalized = origin.trim().replace(/\/+$/, '');
+        if (allowedOrigins.includes('*') || allowedOrigins.includes(normalized)) {
           return callback(null, true);
         }
-        return callback(new Error('Not allowed by CORS'));
+        return callback(new AppError('Origin not allowed by CORS.', 403, 'CORS_FORBIDDEN'));
       },
       credentials: true,
     })
@@ -56,10 +56,12 @@ export function createApp() {
   app.use('/api', apiLimiter);
 
   app.get('/api/health', (_req, res) => {
-    res.json({
-      success: true,
+    const dbConnected = mongoose.connection.readyState === 1;
+    res.status(dbConnected ? 200 : 503).json({
+      success: dbConnected,
       data: {
-        status: 'ok',
+        status: dbConnected ? 'ok' : 'degraded',
+        database: dbConnected ? 'connected' : 'disconnected',
         app: 'Thangadurai Shop Manager',
         timezone: 'Asia/Kolkata',
       },
@@ -71,6 +73,7 @@ export function createApp() {
   app.use('/api/expenses', expenseRoutes);
   app.use('/api/credit', creditRoutes);
   app.use('/api/bills', billRoutes);
+  app.use('/api/closing', closingRoutes);
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api/users', userRoutes);

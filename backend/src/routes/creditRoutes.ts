@@ -7,6 +7,7 @@ import { validateBody } from '../middleware/validate';
 import { CreditPayment } from '../models/CreditPayment';
 import { IIncomeTransaction, IncomeTransaction } from '../models/IncomeTransaction';
 import { recordAuditLog } from '../services/auditService';
+import { withDatabaseTransaction } from '../utils/dbTransaction';
 import { AppError, asyncHandler } from '../utils/errors';
 import { paiseToRupees, rupeesToPaise } from '../utils/money';
 import {
@@ -61,6 +62,13 @@ router.post(
         idempotencyKey: body.idempotencyKey,
       });
       if (existingPayment) {
+        if (String(existingPayment.incomeTransactionId) !== incomeId) {
+          throw new AppError(
+            'Idempotency key already used for another transaction.',
+            409,
+            'IDEMPOTENCY_CONFLICT'
+          );
+        }
         const income = await IncomeTransaction.findById(
           existingPayment.incomeTransactionId
         );
@@ -76,84 +84,99 @@ router.post(
       }
     }
 
-    // Atomic conditional update ensures concurrent requests cannot overpay
-    const updatedIncome = await IncomeTransaction.findOneAndUpdate(
-      {
-        _id: incomeId,
-        isDeleted: false,
-        paymentMethod: 'Credit',
-        outstandingPaise: { $gte: paymentPaise },
-      },
-      {
-        $inc: {
-          paidAmountPaise: paymentPaise,
-          outstandingPaise: -paymentPaise,
-        },
-      },
-      { new: true }
-    );
-
-    if (!updatedIncome) {
-      const existing = await IncomeTransaction.findOne({
-        _id: incomeId,
-        isDeleted: false,
-      });
-      if (!existing) {
-        throw new AppError('Credit transaction not found.', 404, 'NOT_FOUND');
-      }
-      if (existing.paymentMethod !== 'Credit') {
-        throw new AppError(
-          'Payments can only be recorded against Credit sales.',
-          400,
-          'NOT_CREDIT_SALE'
-        );
-      }
-      if (existing.outstandingPaise === 0) {
-        throw new AppError(
-          'This credit sale is already fully paid.',
-          400,
-          'ALREADY_PAID'
-        );
-      }
-      throw new AppError(
-        `Payment amount (₹${paiseToRupees(paymentPaise)}) exceeds remaining outstanding balance (₹${paiseToRupees(existing.outstandingPaise)}).`,
-        400,
-        'EXCEEDS_OUTSTANDING'
-      );
-    }
-
-    updatedIncome.paymentStatus =
-      updatedIncome.outstandingPaise === 0 ? 'Paid' : 'Partial';
-    await updatedIncome.save();
-
     const paymentDate = body.paymentDate || getCurrentISTDateString();
     const paymentTime = body.paymentTime || getCurrentISTTimeString();
     const paymentAt = istDateTimeToUtcDate(paymentDate, paymentTime);
 
-    const payment = await CreditPayment.create({
-      incomeTransactionId: updatedIncome._id,
-      amountPaise: paymentPaise,
-      paymentMethod: body.paymentMethod,
-      paymentDate,
-      paymentTime,
-      paymentAt,
-      note: body.note,
-      idempotencyKey: body.idempotencyKey || null,
-      receivedBy: new Types.ObjectId(req.user!.id),
-      receivedByName: req.user!.name,
-      receivedByRole: req.user!.role,
-    });
+    const { payment, updatedIncome } = await withDatabaseTransaction(async (session) => {
+      // Atomic conditional update ensures concurrent requests cannot overpay
+      const nextIncome = await IncomeTransaction.findOneAndUpdate(
+        {
+          _id: incomeId,
+          isDeleted: false,
+          paymentMethod: 'Credit',
+          outstandingPaise: { $gte: paymentPaise },
+        },
+        [
+          {
+            $set: {
+              paidAmountPaise: { $add: ['$paidAmountPaise', paymentPaise] },
+              outstandingPaise: { $subtract: ['$outstandingPaise', paymentPaise] },
+              paymentStatus: {
+                $cond: [
+                  { $eq: [{ $subtract: ['$outstandingPaise', paymentPaise] }, 0] },
+                  'Paid',
+                  'Partial',
+                ],
+              },
+            },
+          },
+        ],
+        { new: true, session: session ?? undefined }
+      );
 
-    await recordAuditLog({
-      action: 'CREDIT_PAYMENT',
-      entityType: 'CreditPayment',
-      entityId: String(payment._id),
-      actor: req.user!,
-      after: {
-        payment: serializeCreditPayment(payment),
-        remainingOutstandingPaise: updatedIncome.outstandingPaise,
-      },
-      details: `Received ${body.paymentMethod} credit payment of ₹${paiseToRupees(paymentPaise)} for ${updatedIncome.customerName || 'Walk-in customer'}`,
+      if (!nextIncome) {
+        const existing = await IncomeTransaction.findOne(
+          { _id: incomeId, isDeleted: false },
+          null,
+          { session: session ?? undefined }
+        );
+        if (!existing) {
+          throw new AppError('Credit transaction not found.', 404, 'NOT_FOUND');
+        }
+        if (existing.paymentMethod !== 'Credit') {
+          throw new AppError(
+            'Payments can only be recorded against Credit sales.',
+            400,
+            'NOT_CREDIT_SALE'
+          );
+        }
+        if (existing.outstandingPaise === 0) {
+          throw new AppError(
+            'This credit sale is already fully paid.',
+            400,
+            'ALREADY_PAID'
+          );
+        }
+        throw new AppError(
+          `Payment amount (₹${paiseToRupees(paymentPaise)}) exceeds remaining outstanding balance (₹${paiseToRupees(existing.outstandingPaise)}).`,
+          400,
+          'EXCEEDS_OUTSTANDING'
+        );
+      }
+
+      const paymentPayload = {
+        incomeTransactionId: nextIncome._id,
+        amountPaise: paymentPaise,
+        paymentMethod: body.paymentMethod,
+        paymentDate,
+        paymentTime,
+        paymentAt,
+        note: body.note,
+        idempotencyKey: body.idempotencyKey || null,
+        receivedBy: new Types.ObjectId(req.user!.id),
+        receivedByName: req.user!.name,
+        receivedByRole: req.user!.role,
+      };
+
+      const [createdPayment] = session
+        ? await CreditPayment.create([paymentPayload], { session })
+        : [await CreditPayment.create(paymentPayload)];
+
+      await recordAuditLog({
+        action: 'CREDIT_PAYMENT',
+        entityType: 'CreditPayment',
+        entityId: String(createdPayment._id),
+        actor: req.user!,
+        after: {
+          payment: serializeCreditPayment(createdPayment),
+          remainingOutstandingPaise: nextIncome.outstandingPaise,
+        },
+        details: `Received ${body.paymentMethod} credit payment of ₹${paiseToRupees(paymentPaise)} for ${nextIncome.customerName || 'Walk-in customer'}`,
+        session,
+      });
+
+      return { payment: createdPayment, updatedIncome: nextIncome };
     });
 
     res.status(201).json({

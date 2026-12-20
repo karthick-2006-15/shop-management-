@@ -178,6 +178,11 @@ export interface DailyPoint {
 
 export interface DashboardDailyResponse {
   date: string;
+  dailyClosingStatus?: {
+    isClosed: boolean;
+    closingId: string | null;
+    closedAt: string | null;
+  } | null;
   summary: PeriodSummary;
   monthlyOverview: {
     month: string;
@@ -217,4 +222,53 @@ export interface AuditLogItem {
   actorRole: UserRole;
   details: string;
   createdAt: string;
+}
+
+export interface DailyReconciliationSnapshot {
+  closingDate: string;
+  customerCount: number;
+  totalSales: number;
+  cashSales: number;
+  upiSales: number;
+  creditSales: number;
+  previousCreditCollected: number;
+  creditCollectedCash: number;
+  creditCollectedUpi: number;
+  totalCashReceived: number;
+  totalUpiReceived: number;
+  bankReceived: number;
+  totalExpenses: number;
+  directCashExpenses: number;
+  cashBillPayments: number;
+  cashExpenses: number;
+  directUpiExpenses: number;
+  upiBillPayments: number;
+  upiExpenses: number;
+  directBankExpenses: number;
+  bankBillPayments: number;
+  bankTransferExpenses: number;
+  openingCash: number;
+  expectedClosingCash: number;
+  actualClosingCash: number;
+  cashDifference: number;
+  reconciliationStatus: 'Balanced' | 'Excess' | 'Shortage';
+  netUpiMovement?: number;
+  netBankMovement?: number;
+}
+
+export interface DailyClosingRecord extends DailyReconciliationSnapshot {
+  id: string;
+  notes: string;
+  closedBy: string;
+  closedByName: string;
+  closedByRole: UserRole;
+  closedAt: string;
+}
+
+export interface DailyClosingPreviewResponse {
+  date: string;
+  isClosed: boolean;
+  existingClosing: DailyClosingRecord | null;
+  suggestedOpeningCash: number;
+  preview: DailyReconciliationSnapshot;
 }

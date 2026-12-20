@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { DailyClosingPage } from './pages/DailyClosingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExpensesPage } from './pages/ExpensesPage';
 import { IncomePage } from './pages/IncomePage';
@@ -70,6 +71,14 @@ export function App() {
               element={
                 <OwnerOnlyRoute>
                   <ReportsPage />
+                </OwnerOnlyRoute>
+              }
+            />
+            <Route
+              path="closing"
+              element={
+                <OwnerOnlyRoute>
+                  <DailyClosingPage />
                 </OwnerOnlyRoute>
               }
             />

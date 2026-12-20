@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
 import { CreditPayment } from '../models/CreditPayment';
+import { DailyClosing } from '../models/DailyClosing';
 import { Expense } from '../models/Expense';
 import { IncomeTransaction } from '../models/IncomeTransaction';
 import {
@@ -45,6 +46,7 @@ router.get(
       recentIncomes,
       recentExpenses,
       recentCreditPayments,
+      closingDoc,
     ] = await Promise.all([
       computePeriodSummary(requestedDate, requestedDate),
       computePeriodSummary(monthRange.startDate, monthRange.endDate),
@@ -66,6 +68,9 @@ router.get(
       })
         .sort({ paymentTime: -1, createdAt: -1 })
         .limit(5),
+      req.user?.role === 'owner'
+        ? DailyClosing.findOne({ closingDate: requestedDate }).select('_id closedAt').lean()
+        : Promise.resolve(null),
     ]);
 
     const recentTransactions = [
@@ -116,6 +121,14 @@ router.get(
       success: true,
       data: {
         date: requestedDate,
+        dailyClosingStatus:
+          req.user?.role === 'owner'
+            ? {
+                isClosed: Boolean(closingDoc),
+                closingId: closingDoc ? String(closingDoc._id) : null,
+                closedAt: closingDoc ? closingDoc.closedAt : null,
+              }
+            : null,
         summary: dailySummary,
         monthlyOverview: {
           month: monthStr,

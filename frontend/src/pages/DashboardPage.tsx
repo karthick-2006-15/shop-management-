@@ -4,6 +4,8 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Calendar,
+  CheckCircle2,
+  ClipboardCheck,
   Plus,
   Users,
   Wallet,
@@ -21,6 +23,7 @@ import {
 import { apiRequest } from '../api/client';
 import { ExpenseFormModal } from '../components/ExpenseFormModal';
 import { IncomeFormModal } from '../components/IncomeFormModal';
+import { useAuth } from '../context/AuthContext';
 import { DashboardDailyResponse } from '../types';
 import {
   formatDateIN,
@@ -31,6 +34,7 @@ import {
 } from '../utils/format';
 
 export function DashboardPage() {
+  const { isOwner } = useAuth();
   const [selectedDate, setSelectedDate] = useState(getTodayIST());
   const [data, setData] = useState<DashboardDailyResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -100,7 +104,11 @@ export function DashboardPage() {
       </div>
 
       {/* Quick Action Buttons */}
-      <div className="grid grid-cols-2 gap-3">
+      <div
+        className={`grid gap-3 ${
+          isOwner ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setIncomeModalOpen(true)}
@@ -117,6 +125,28 @@ export function DashboardPage() {
           <Plus className="h-5 w-5" />
           Add Expense
         </button>
+        {isOwner && (
+          <Link
+            to={`/closing?date=${selectedDate}`}
+            className={`col-span-2 flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-3.5 text-sm font-semibold shadow-sm transition sm:col-span-1 ${
+              data?.dailyClosingStatus?.isClosed
+                ? 'border-green-700 bg-green-50 text-green-900 hover:bg-green-100'
+                : 'border-green-900 bg-green-900 text-white hover:bg-green-950'
+            }`}
+          >
+            {data?.dailyClosingStatus?.isClosed ? (
+              <>
+                <CheckCircle2 className="h-5 w-5 text-green-700" />
+                Daily Closing (Closed)
+              </>
+            ) : (
+              <>
+                <ClipboardCheck className="h-5 w-5" />
+                Daily Closing
+              </>
+            )}
+          </Link>
+        )}
       </div>
 
       {error && (
@@ -294,21 +324,28 @@ export function DashboardPage() {
                 </div>
               </div>
               {m && (
-                <div className="mt-3 rounded-xl bg-gray-50 p-3">
-                  <p className="text-xs font-semibold text-gray-600">
-                    Monthly Overview ({formatMonthIN(m.month)})
+                <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">
+                    Current Month ({formatMonthIN(m.month)})
                   </p>
-                  <div className="mt-1.5 flex flex-wrap justify-between gap-2 text-xs">
-                    <span className="text-green-800">
-                      Received: <strong>{formatINR(m.moneyReceived)}</strong>
-                    </span>
-                    <span className="text-red-700">
-                      Expenses: <strong>{formatINR(m.totalExpenses)}</strong>
-                    </span>
-                    <span className="text-gray-800">
-                      Sales: <strong>{formatINR(m.totalSales)}</strong>
-                    </span>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-white p-2.5">
+                      <p className="text-[11px] text-gray-500">Month&apos;s Sales</p>
+                      <p className="text-sm font-bold text-green-800">
+                        {formatINR(m.totalSales)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white p-2.5">
+                      <p className="text-[11px] text-gray-500">Month&apos;s Expenses</p>
+                      <p className="text-sm font-bold text-red-600">
+                        {formatINR(m.totalExpenses)}
+                      </p>
+                    </div>
                   </div>
+                  <p className="mt-2 text-[11px] text-gray-600">
+                    Month Collections: <strong>{formatINR(m.moneyReceived)}</strong> •{' '}
+                    Customers: <strong>{m.customerCount}</strong>
+                  </p>
                 </div>
               )}
             </div>

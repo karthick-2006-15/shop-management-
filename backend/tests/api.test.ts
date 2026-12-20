@@ -79,6 +79,17 @@ beforeEach(async () => {
 });
 
 describe('Thangadurai Bakery – Shop Manager API & Financial Rules', () => {
+  it('0. Health endpoint reports connected database without exposing secrets', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.status).toBe('ok');
+    expect(res.body.data.database).toBe('connected');
+    expect(res.body.data.timezone).toBe('Asia/Kolkata');
+    expect(JSON.stringify(res.body)).not.toContain('mongodb');
+    expect(JSON.stringify(res.body)).not.toContain('JWT');
+  });
+
   it('15. Rejects unauthorized API access and never leaks password hashes', async () => {
     const res = await request(app).get('/api/dashboard/daily');
     expect(res.status).toBe(401);

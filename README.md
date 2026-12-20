@@ -7,6 +7,7 @@ A mobile-first, Progressive Web App (PWA) for **Thangadurai Bakery** to track da
 - **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, React Router, Recharts, Lucide React, Vite PWA, SheetJS (`xlsx`), jsPDF
 - **Backend**: Node.js, Express.js, TypeScript, Mongoose, JWT, bcryptjs, Zod, Helmet, Express Rate Limit
 - **Database**: MongoDB Atlas (with integer paise storage & `Asia/Kolkata` timezone handling)
+- **Hosting**: FlareLax (App Hosting or Cloud/Ryzen VPS)
 
 ## Project Structure
 
@@ -17,7 +18,7 @@ A mobile-first, Progressive Web App (PWA) for **Thangadurai Bakery** to track da
 │   │   ├── config/         # Environment & MongoDB connection
 │   │   ├── constants/      # Roles, payment methods, expense & bill categories
 │   │   ├── middleware/     # JWT auth, RBAC guards, Zod validation
-│   │   ├── models/         # Users, IncomeTransactions, Expenses, CreditPayments, MonthlyBills, AuditLogs
+│   │   ├── models/         # Users, IncomeTransactions, Expenses, CreditPayments, MonthlyBills, DailyClosings, AuditLogs
 │   │   ├── routes/         # REST API endpoints
 │   │   ├── services/       # Financial calculation engine & audit logger
 │   │   ├── scripts/        # Initial owner account seed script
@@ -29,16 +30,16 @@ A mobile-first, Progressive Web App (PWA) for **Thangadurai Bakery** to track da
 │   │   ├── api/            # HTTP client with JWT handling
 │   │   ├── components/     # Layout, Modals, Income/Expense/Credit forms
 │   │   ├── context/        # AuthContext
-│   │   ├── pages/          # Dashboard, Income, Expenses, Monthly Bills, Reports, Settings, Login
+│   │   ├── pages/          # Dashboard, Income, Expenses, Monthly Bills, Reports, Daily Closing, Settings, Login
 │   │   ├── types/          # TypeScript interfaces & domain constants
 │   │   └── utils/          # INR Indian formatting & IST date/time helpers
 │   └── tests/              # Frontend formatting tests
+├── deploy/                 # FlareLax VPS PM2 ecosystem & Nginx config examples
 ├── docs/
 │   ├── API.md              # Complete REST API reference
-│   ├── DEPLOYMENT.md       # MongoDB Atlas, Render, Netlify/Vercel deployment & backup guide
+│   ├── DEPLOYMENT.md       # FlareLax & MongoDB Atlas deployment & backup guide
 │   ├── USER_MANUAL.md      # Owner & Staff User Manual
 │   └── TESTING_REPORT.md   # Test suite & verification report
-└── render.yaml             # Render backend deployment blueprint
 ```
 
 ## Local Installation & Setup

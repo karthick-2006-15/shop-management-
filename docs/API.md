@@ -62,6 +62,13 @@ Money: Server stores integer paise (`amountPaise`) and returns both `amountPaise
 - `GET /api/reports/monthly?month=YYYY-MM`
 - `GET /api/reports/custom?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
 
+## Daily Closing & Cash Reconciliation (Owner Only)
+
+- `GET /api/closing/preview?date=YYYY-MM-DD&openingCash=&actualClosingCash=` — Returns live reconciliation preview for `date`, `isClosed`, `existingClosing`, and `suggestedOpeningCash` (from previous closing).
+- `POST /api/closing` — Body: `{ closingDate?, openingCash, actualClosingCash, notes? }`. Server recalculates all figures from MongoDB, computes `expectedClosingCash` and `cashDifference`, prevents duplicate closing (`409 Conflict`), and records `AuditLog` (`DAILY_CLOSING`).
+- `GET /api/closing` — Query: `startDate`, `endDate`, `page`, `limit`. Lists historical closing reports.
+- `GET /api/closing/:date` — Returns finalized closing report for `YYYY-MM-DD` along with `liveComparison`.
+
 ## User Management & Audit Logs (Owner Only)
 
 - `POST /api/users` — Body: `{ name, username, phone?, password, role?: 'staff'|'owner' }`.

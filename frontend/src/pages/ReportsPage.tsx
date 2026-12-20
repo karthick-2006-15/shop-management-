@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, FileSpreadsheet } from 'lucide-react';
+import { ClipboardCheck, Download, FileSpreadsheet } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -243,7 +244,14 @@ export function ReportsPage() {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/closing"
+            className="flex items-center gap-1.5 rounded-xl border border-green-900 bg-green-50 px-3.5 py-2.5 text-xs font-semibold text-green-900 hover:bg-green-100"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            Daily Closing
+          </Link>
           <button
             type="button"
             disabled={!report}
