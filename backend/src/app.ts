@@ -1,6 +1,8 @@
 import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
+import fs from 'node:fs';
+import path from 'node:path';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 import morgan from 'morgan';
@@ -78,6 +80,39 @@ export function createApp() {
   app.use('/api/reports', reportRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/audit', auditRoutes);
+
+  app.use('/api', notFoundHandler);
+
+  // When deployed as a single full-stack Node.js app on FlareLax, serve frontend/dist
+  const frontendDistDir = path.resolve(__dirname, '../../frontend/dist');
+  const frontendIndexPath = path.join(frontendDistDir, 'index.html');
+  const shouldServeFrontend =
+    process.env.SERVE_FRONTEND !== 'false' &&
+    (env.isProd || process.env.SERVE_FRONTEND === 'true') &&
+    fs.existsSync(frontendIndexPath);
+
+  if (shouldServeFrontend) {
+    app.use(
+      express.static(frontendDistDir, {
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === 'index.html' ||
+            base === 'sw.js' ||
+            base === 'manifest.webmanifest' ||
+            base === 'registerSW.js'
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
+
+    app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(frontendIndexPath);
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

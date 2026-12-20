@@ -43,7 +43,28 @@ FlareLax supports two Node.js/React deployment models:
 
 ---
 
-## 3. Deploying on FlareLax App Hosting (Recommended PaaS)
+## 3. Deploying on FlareLax App Hosting
+
+You can deploy either as **One Single Full-Stack Node.js App** (simplest — avoids CORS & separate API domains) or **Two Separate Apps** (Frontend + Backend).
+
+### Option 1: Single Full-Stack App on FlareLax (Recommended if deploying 1 app at `shop-management.flarelax.space`)
+
+The root [package.json](../package.json) builds both `backend` and `frontend`, and Express serves `frontend/dist` for all non-`/api` routes:
+
+- **Build Command**: `npm run build`
+- **Start Command**: `npm start`
+- **Environment Variables**:
+  - `NODE_ENV=production`
+  - `MONGODB_URI=<your-production-mongodb-atlas-uri>`
+  - `JWT_SECRET=<random-32+-char-secret>`
+  - `JWT_EXPIRES_IN=7d`
+  - `FRONTEND_URL=https://shop-management.flarelax.space`
+  - `SEED_OWNER_NAME=Thangadurai`
+  - `SEED_OWNER_USERNAME=owner`
+  - `SEED_OWNER_PASSWORD=<strong-initial-password>`
+- Run `npm run seed` once (or `npm --prefix backend run seed`) to create the owner user in MongoDB Atlas.
+
+### Option 2: Two Separate Apps on FlareLax (`your-domain.com` + `api.your-domain.com`)
 
 ### A. Backend Service (`api.your-domain.com`)
 

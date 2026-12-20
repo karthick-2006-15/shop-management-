@@ -1,0 +1,12 @@
+{
+  "name": "thangadurai-shop-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Thangadurai Bakery – Shop Manager (Full-Stack React + Express + MongoDB Atlas)",
+  "scripts": {
+    "build": "npm --prefix backend install --include=dev && npm --prefix backend run build && npm --prefix frontend install --include=dev && npm --prefix frontend run build",
+    "start": "npm --prefix backend start",
+    "seed": "npm --prefix backend run seed",
+    "test": "npm --prefix backend test && npm --prefix frontend test"
+  }
+}
