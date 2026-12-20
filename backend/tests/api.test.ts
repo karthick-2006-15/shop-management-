@@ -90,15 +90,27 @@ describe('Thangadurai Bakery – Shop Manager API & Financial Rules', () => {
     expect(JSON.stringify(res.body)).not.toContain('JWT');
   });
 
-  it('15. Rejects unauthorized API access and never leaks password hashes', async () => {
+  it('15. Rejects unauthorized API access, invalid passwords, supports logout, and never leaks password hashes', async () => {
     const res = await request(app).get('/api/dashboard/daily');
     expect(res.status).toBe(401);
+
+    const badLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'owner', password: 'WrongPassword!' });
+    expect(badLogin.status).toBe(401);
+    expect(badLogin.body.error.code).toBe('INVALID_CREDENTIALS');
 
     const meRes = await request(app)
       .get('/api/auth/me')
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(meRes.status).toBe(200);
     expect(meRes.body.data.user.passwordHash).toBeUndefined();
+
+    const logoutRes = await request(app)
+      .post('/api/auth/logout')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.body.success).toBe(true);
   });
 
   it('1, 2, 3, 12. Records Cash, UPI, and Credit income and counts individual purchases (including repeat & walk-in customers)', async () => {

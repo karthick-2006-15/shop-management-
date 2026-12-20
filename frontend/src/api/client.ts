@@ -1,4 +1,22 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+function resolveApiBase(): string {
+  const configured = (
+    import.meta.env.VITE_API_BASE_URL ||
+    import.meta.env.VITE_API_URL ||
+    ''
+  ).trim();
+
+  if (!configured) {
+    return '/api';
+  }
+
+  const trimmed = configured.replace(/\/+$/, '');
+  if (/^https?:\/\/[^/]+$/i.test(trimmed)) {
+    return `${trimmed}/api`;
+  }
+  return trimmed;
+}
+
+const API_BASE = resolveApiBase();
 
 const TOKEN_STORAGE_KEY = 'td_shop_manager_token';
 
@@ -50,7 +68,9 @@ export async function apiRequest<T>(
     const message =
       payload?.error?.message ||
       payload?.message ||
-      `Request failed (${response.status})`;
+      (response.status === 405
+        ? 'API server unreachable (HTTP 405). Configure VITE_API_BASE_URL / Node.js backend routing.'
+        : `Request failed (${response.status})`);
     const code = payload?.error?.code || 'API_ERROR';
     if (response.status === 401 && path !== '/auth/login') {
       setStoredToken(null);
